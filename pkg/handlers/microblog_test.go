@@ -65,8 +65,8 @@ func TestListenAndServe_NoCache(t *testing.T) {
 	require.NoError(t, err)
 
 	got := string(read)
-	assert.Contains(t, got, "<h2><a href=\"/post/foo")
-	assert.Contains(t, got, "<p>foo</p>")
+	assert.Contains(t, got, "<h2><a href=\"/post/foo\">foo</a></h2>")
+	assert.NotContains(t, got, "<h2><a href=\"/post/foo\"><p>foo</p>")
 	assert.Contains(t, got, "<p>boo</p>")
 	assert.Contains(t, got, "<h3>1 June, 2025</h3>")
 	assert.Contains(t, got, "<title>Ashouri</title>")
@@ -176,8 +176,8 @@ func TestListenAndServe_CacheHit(t *testing.T) {
 	require.NoError(t, err)
 
 	got := string(read)
-	assert.Contains(t, got, "<h2><a href=\"/post/foo")
-	assert.Contains(t, got, "<p>foo</p>")
+	assert.Contains(t, got, "<h2><a href=\"/post/foo\">foo</a></h2>")
+	assert.NotContains(t, got, "<h2><a href=\"/post/foo\"><p>foo</p>")
 	assert.Contains(t, got, "<p>boo</p>")
 	assert.Contains(t, got, "<h3>1 June, 2025</h3>")
 
@@ -192,8 +192,8 @@ func TestListenAndServe_CacheHit(t *testing.T) {
 	require.NoError(t, err)
 
 	got = string(read)
-	assert.Contains(t, got, "<h2><a href=\"/post/foo")
-	assert.Contains(t, got, "<p>foo</p>")
+	assert.Contains(t, got, "<h2><a href=\"/post/foo\">foo</a></h2>")
+	assert.NotContains(t, got, "<h2><a href=\"/post/foo\"><p>foo</p>")
 	assert.Contains(t, got, "<p>boo</p>")
 	assert.Contains(t, got, "<h3>1 June, 2025</h3>")
 }
