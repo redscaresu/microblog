@@ -42,7 +42,8 @@ I read this article, which I think articulates perfectly the skepticism software
 }
 
 func TestListenAndServe_NoCache(t *testing.T) {
-	t.Parallel()
+	t.Setenv(handlers.EmailOctopusScriptURL, "")
+	t.Setenv(handlers.EmailOctopusFormID, "")
 
 	id := uuid.New()
 	blogPost := &models.BlogPost{
@@ -72,7 +73,64 @@ func TestListenAndServe_NoCache(t *testing.T) {
 	assert.Contains(t, got, ">GitHub</a>")
 	assert.Contains(t, got, ">LinkedIn</a>")
 	assert.Contains(t, got, "This blog is powered by this")
+	assert.NotContains(t, got, "Newsletter signup")
 	assert.NotContains(t, got, "I am a software engineer who loves writing Go")
+}
+
+func TestHomeRendersNewsletterWhenEmailOctopusConfigured(t *testing.T) {
+	t.Setenv(handlers.EmailOctopusScriptURL, "https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js")
+	t.Setenv(handlers.EmailOctopusFormID, "f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc")
+
+	id := uuid.New()
+	blogPost := &models.BlogPost{
+		ID:            id,
+		Name:          "foo",
+		Title:         "foo",
+		Content:       "boo",
+		FormattedDate: "1 June, 2025"}
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{blogPost}}
+	cache := cache.New([]*models.BlogPost{}, &sync.Mutex{})
+
+	server := newTestServer(t, store, cache)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	read, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	got := string(read)
+	assert.Contains(t, got, "Newsletter signup")
+	assert.Contains(t, got, `script async src="https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js"`)
+	assert.Contains(t, got, `data-form="f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc"`)
+}
+
+func TestBlogPostRendersNewsletterWhenEmailOctopusConfigured(t *testing.T) {
+	t.Setenv(handlers.EmailOctopusScriptURL, "https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js")
+	t.Setenv(handlers.EmailOctopusFormID, "f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc")
+
+	id := uuid.New()
+	blogPost := &models.BlogPost{ID: id, Name: "testtitle", Title: "Test Title", Content: "Test Content", FormattedDate: "1 June, 2025"}
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{blogPost}}
+	cache := cache.New([]*models.BlogPost{}, &sync.Mutex{})
+
+	server := newTestServer(t, store, cache)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/post/testtitle")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	read, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	got := string(read)
+	assert.Contains(t, got, "Test Title")
+	assert.Contains(t, got, "Newsletter signup")
+	assert.Contains(t, got, `script async src="https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js"`)
+	assert.Contains(t, got, `data-form="f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc"`)
 }
 
 func TestListenAndServe_CacheHit(t *testing.T) {

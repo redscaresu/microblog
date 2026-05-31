@@ -35,7 +35,9 @@ resource "scaleway_container" "main" {
   }
 
   environment_variables = {
-    "AUTH_USERNAME" = "admin",
+    "AUTH_USERNAME"            = "admin",
+    "EMAIL_OCTOPUS_SCRIPT_URL" = var.email_octopus_script_url,
+    "EMAIL_OCTOPUS_FORM_ID"    = var.email_octopus_form_id,
   }
 
 
