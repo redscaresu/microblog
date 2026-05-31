@@ -13,6 +13,7 @@ import (
 	"microblog/pkg/models"
 	"microblog/pkg/repository"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -55,9 +56,23 @@ var funcMap = texttemplate.FuncMap{
 		}
 		return s[:charCount] + "..."
 	},
+	"newsletterEnabled": func() bool {
+		return os.Getenv(EmailOctopusScriptURL) != "" && os.Getenv(EmailOctopusFormID) != ""
+	},
+	"newsletterScriptURL": func() string {
+		return os.Getenv(EmailOctopusScriptURL)
+	},
+	"newsletterFormID": func() string {
+		return os.Getenv(EmailOctopusFormID)
+	},
 }
 
 const re = `[^a-zA-Z0-9\s]+`
+
+const (
+	EmailOctopusScriptURL = "EMAIL_OCTOPUS_SCRIPT_URL"
+	EmailOctopusFormID    = "EMAIL_OCTOPUS_FORM_ID"
+)
 
 type Application struct {
 	Auth      *Auth

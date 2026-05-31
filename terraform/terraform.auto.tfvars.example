@@ -1,3 +1,6 @@
 organization_id    = "your-organization-id"
 project_id         = "your-project-id"
 container_image_tag = "rg.fr-par.scw.cloud/your-namespace/microblog:your-image-tag"
+
+email_octopus_script_url = "https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js"
+email_octopus_form_id    = "f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc"
