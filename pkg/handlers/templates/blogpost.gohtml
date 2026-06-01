@@ -80,6 +80,8 @@
 
         code, pre {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            font-variant-ligatures: none;
+            letter-spacing: 0;
         }
 
         code {
@@ -185,9 +187,18 @@
                 line-height: 1.35;
             }
 
+            pre:has(code.language-text) {
+                margin-left: -1.05rem;
+                margin-right: -1.05rem;
+                padding: 0.45rem;
+            }
+
             pre code.language-text {
-                font-size: 0.52rem;
-                line-height: 1.25;
+                font-family: "Droid Sans Mono", "Noto Sans Mono", "Roboto Mono", monospace;
+                font-feature-settings: "liga" 0, "calt" 0;
+                font-size: 0.5rem;
+                line-height: 1.18;
+                word-spacing: 0;
             }
 
             .newsletter {
