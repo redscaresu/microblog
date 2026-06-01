@@ -127,6 +127,8 @@ func TestBlogPostRendersNewsletterWhenEmailOctopusConfigured(t *testing.T) {
 	require.NoError(t, err)
 
 	got := string(read)
+	assert.Contains(t, got, "<h1>Test Title</h1>")
+	assert.NotContains(t, got, "<h1><p>Test Title</p>")
 	assert.Contains(t, got, "Test Title")
 	assert.Contains(t, got, "Newsletter signup")
 	assert.Contains(t, got, `script async src="https://eomail5.com/form/f7e297f8-5d3a-11f1-aa65-9bf1f93bdfcc.js"`)
