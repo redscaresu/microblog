@@ -213,7 +213,9 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS https://blog.ashouri.xyz/healthz
-          curl -fsS https://blog.ashouri.xyz/ | grep -q "Ashouri"
-          curl -fsS https://blog.ashouri.xyz/post/thepowerofnightmares | grep -q "The Power of Nightmares"
+          curl -fsS https://blog.ashouri.xyz/ -o /tmp/blog-home.html
+          grep -q "Ashouri" /tmp/blog-home.html
+          curl -fsS https://blog.ashouri.xyz/post/thepowerofnightmares -o /tmp/blog-post.html
+          grep -q "The Power of Nightmares" /tmp/blog-post.html
           status=$(/usr/bin/curl -s -o /dev/null -w "%{http_code}" https://blog.ashouri.xyz/admin/post/new)
           test "$status" = "401"
