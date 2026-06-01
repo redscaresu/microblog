@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	stdhtml "html"
 	"io/fs"
 	"log"
 	"microblog/pkg/cache"
@@ -24,7 +25,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/renderer/html"
+	goldmarkhtml "github.com/yuin/goldmark/renderer/html"
 )
 
 var (
@@ -42,9 +43,9 @@ func init() {
 			parser.WithAutoHeadingID(),
 		),
 		goldmark.WithRendererOptions(
-			html.WithHardWraps(),
-			html.WithXHTML(),
-			html.WithUnsafe(),
+			goldmarkhtml.WithHardWraps(),
+			goldmarkhtml.WithXHTML(),
+			goldmarkhtml.WithUnsafe(),
 		),
 	)
 }
@@ -55,6 +56,11 @@ var funcMap = texttemplate.FuncMap{
 			return s
 		}
 		return s[:charCount] + "..."
+	},
+	"excerpt": func(charCount int, s string) string {
+		plain := htmlTagPattern.ReplaceAllString(s, " ")
+		plain = strings.Join(strings.Fields(stdhtml.UnescapeString(plain)), " ")
+		return truncateRunes(charCount, plain)
 	},
 	"newsletterEnabled": func() bool {
 		return os.Getenv(EmailOctopusScriptURL) != "" && os.Getenv(EmailOctopusFormID) != ""
@@ -68,6 +74,8 @@ var funcMap = texttemplate.FuncMap{
 }
 
 const re = `[^a-zA-Z0-9\s]+`
+
+var htmlTagPattern = regexp.MustCompile(`<[^>]+>`)
 
 const (
 	EmailOctopusScriptURL = "EMAIL_OCTOPUS_SCRIPT_URL"
@@ -83,6 +91,14 @@ type Application struct {
 type Auth struct {
 	UserName string
 	Password string
+}
+
+func truncateRunes(charCount int, s string) string {
+	runes := []rune(s)
+	if len(runes) <= charCount {
+		return stdhtml.EscapeString(s)
+	}
+	return stdhtml.EscapeString(string(runes[:charCount])) + "..."
 }
 
 func NewApplication(userName, passWord string, postStore repository.PostStore, cache *cache.Cache) *Application {
