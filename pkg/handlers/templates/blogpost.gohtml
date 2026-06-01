@@ -16,6 +16,12 @@
             --quote: #ebe2d5;
         }
 
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Georgia, "Times New Roman", serif;
             background:
@@ -30,7 +36,7 @@
         }
 
         .container {
-            max-width: 760px;
+            width: min(760px, calc(100vw - 2rem));
             margin: 2.5rem auto;
             padding: 1.75rem;
             border: 1px solid var(--line);
@@ -45,6 +51,7 @@
             font-weight: 400;
             line-height: 1.08;
             letter-spacing: 0;
+            overflow-wrap: anywhere;
         }
 
         blockquote {
@@ -68,31 +75,119 @@
         p {
             color: var(--ink);
             line-height: 1.8;
+            overflow-wrap: anywhere;
         }
 
         code, pre {
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
         }
 
+        code {
+            overflow-wrap: anywhere;
+        }
+
+        pre {
+            max-width: 100%;
+            overflow-x: auto;
+            padding: 1rem;
+            border: 1px solid var(--line);
+            background: rgba(255, 252, 247, 0.72);
+            font-size: 0.88rem;
+            line-height: 1.45;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        pre code {
+            display: block;
+            min-width: max-content;
+            overflow-wrap: normal;
+            white-space: pre;
+        }
+
+        .blog-post {
+            min-width: 0;
+        }
+
+        .blog-post img,
+        .blog-post iframe {
+            max-width: 100%;
+            height: auto;
+        }
+
         .back-link {
-            max-width: 760px;
+            width: min(760px, calc(100vw - 2rem));
             margin: 1.5rem auto 0;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
             font-size: 0.95rem;
         }
 
         .newsletter {
-            max-width: 680px;
+            width: min(680px, calc(100vw - 2rem));
             margin: 2rem auto 0;
         }
 
         @media (max-width: 640px) {
+            body {
+                padding: 0 0.85rem 3rem;
+                background-size: 24px 24px, 24px 24px, auto, auto;
+            }
+
+            .back-link {
+                width: 100%;
+                margin-top: 1rem;
+                font-size: 0.82rem;
+                line-height: 1.5;
+            }
+
             .container {
-                padding: 1.25rem;
+                width: 100%;
+                margin: 1.75rem auto;
+                padding: 1.2rem;
+            }
+
+            h1 {
+                font-size: clamp(2rem, 10vw, 2.7rem);
+                line-height: 1.12;
+                margin-bottom: 1.25rem;
+            }
+
+            h2 {
+                font-size: 1.45rem;
+                line-height: 1.18;
+                margin-top: 1.8rem;
+            }
+
+            h3 {
+                font-size: 1.2rem;
+                line-height: 1.25;
+            }
+
+            p,
+            li {
+                font-size: 1rem;
+                line-height: 1.72;
+            }
+
+            ul,
+            ol {
+                padding-left: 1.25rem;
+            }
+
+            blockquote {
+                margin: 1.25rem 0;
+                padding: 0.85rem 1rem;
+            }
+
+            pre {
+                margin: 1.25rem -0.4rem;
+                padding: 0.85rem;
+                font-size: 0.72rem;
+                line-height: 1.35;
             }
 
             .newsletter {
-                max-width: 34rem;
+                width: 100%;
+                margin-top: 1.75rem;
             }
         }
     </style>
@@ -103,7 +198,7 @@
     </div>
 
     <div class="container">
-        <h1>{{.Title}}</h1>
+        <h1>{{.TitleNonHTML}}</h1>
 
         <div class="blog-post" id="blog-post-container">
             <!-- Blog post content will be displayed here -->
