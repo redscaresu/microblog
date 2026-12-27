@@ -52,11 +52,6 @@ resource "scaleway_container" "main" {
   }
 }
 
-resource "scaleway_container_domain" "main" {
-  container_id = scaleway_container.main.id
-  hostname     = "ashouri.xyz"
-}
-
 resource "scaleway_container_domain" "blog" {
   container_id = scaleway_container.main.id
   hostname     = "blog.ashouri.xyz"
