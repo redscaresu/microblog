@@ -134,11 +134,30 @@ func TestCreateError(t *testing.T) {
 		Content: "Test Content",
 	}
 
-	mock.ExpectQuery("insert into blog values (.+)").WillReturnError(sql.ErrTxDone)
+	mock.ExpectExec("insert into blog values (.+)").WillReturnError(sql.ErrTxDone)
 	err = store.Create(&blogpost)
 	assert.ErrorIs(t, err, sql.ErrTxDone)
 	assert.NoError(t, mock.ExpectationsWereMet(), "There were unfulfilled expectations: %s", err)
 
+}
+
+// Writes must use Exec: Query leaks a connection unless its rows are closed.
+func TestWritesUseExec(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	store := &repository.PostgresStore{DB: db}
+	post := &models.BlogPost{ID: uuid.New()}
+
+	mock.ExpectExec("insert into blog").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE blog").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("DELETE FROM blog").WillReturnResult(sqlmock.NewResult(0, 1))
+
+	assert.NoError(t, store.Create(post))
+	assert.NoError(t, store.Update(post))
+	assert.NoError(t, store.Delete(post.ID))
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestGetAllError(t *testing.T) {

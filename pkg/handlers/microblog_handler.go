@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	stdhtml "html"
 	"io/fs"
@@ -130,9 +131,9 @@ func RegisterRoutes(mux *http.ServeMux, app *Application) {
 	mux.HandleFunc("/admin/post/edit/{name}", app.basicAuth(app.EditPostHandler))
 
 	// api endpoints
-	mux.HandleFunc("/api/post/new", app.basicAuth(app.SubmitNewPost))
-	mux.HandleFunc("/api/post/edit", app.basicAuth(app.SubmitUpdatePostHandler))
-	mux.HandleFunc("/api/post/delete/{id}", app.basicAuth(app.DeletePostHandler))
+	mux.HandleFunc("/api/post/new", app.basicAuth(sameOriginPost(app.SubmitNewPost)))
+	mux.HandleFunc("/api/post/edit", app.basicAuth(sameOriginPost(app.SubmitUpdatePostHandler)))
+	mux.HandleFunc("/api/post/delete/{id}", app.basicAuth(sameOriginPost(app.DeletePostHandler)))
 
 	mux.HandleFunc("/rebuildcache", app.basicAuth(app.RebuildCacheHandler))
 }
@@ -158,6 +159,21 @@ func (app *Application) basicAuth(next http.HandlerFunc) http.HandlerFunc {
 		w.Header().Set("WWW-Authenticate", `Basic realm="restricted", charset="UTF-8"`)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 	})
+}
+
+// sameOriginPost guards state-changing endpoints against CSRF: browsers attach
+// basic auth credentials to cross-site requests. The method is checked here, not
+// in the route pattern, because other methods would fall through to "/".
+func sameOriginPost(next http.HandlerFunc) http.HandlerFunc {
+	protected := http.NewCrossOriginProtection().Handler(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	}
 }
 
 func (app *Application) NewPostHandler(w http.ResponseWriter, r *http.Request) {
@@ -285,56 +301,16 @@ func (app *Application) GetBlogPostByName(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	app.Cache.Lock()
-	if len(app.Cache.BlogPosts) > 0 {
-		for _, cachedPost := range app.Cache.BlogPosts {
-			//blog exists in cache
-			if cachedPost.Name == name {
-				log.Printf("GetBlogPostByName cache hit")
-
-				tpl, err := texttemplate.New("blogpost.gohtml").Funcs(funcMap).ParseFS(templates, "templates/blogpost.gohtml")
-				if err != nil {
-					log.Printf("Error parsing blogpost.gohtml template: %v", err)
-					app.Cache.Unlock()
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-
-				err = tpl.Execute(w, cachedPost) // Use cached post directly
-				if err != nil {
-					log.Printf("Error executing blogpost.gohtml template: %v", err)
-					app.Cache.Unlock()
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-				app.Cache.Unlock()
-				return
-			}
-		}
-		// Post not found in cache, fall through to database lookup
-	}
-	app.Cache.Unlock()
-
-	// cache miss, lets fetch from the database
-	unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
-	if err != nil {
-		log.Printf("Error fetching last 10 blog posts: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	blog, err := app.findPost(name)
+	if errors.Is(err, repository.ErrNotFound) {
+		http.NotFound(w, r)
 		return
 	}
-
-	// inflate the cache with normalized posts
-	normalizedBlogPosts := normalizeBlogPost(unNormalizedblogPosts)
-	app.Cache.Load(normalizedBlogPosts)
-
-	var blog *models.BlogPost
-	for _, cachedBlogPost := range app.Cache.BlogPosts {
-		if cachedBlogPost.Name == name {
-			blog = cachedBlogPost
-		}
+	if err != nil {
+		log.Printf("Error getting blog post %q: %v", name, err)
+		http.Error(w, "Failed to load blog post", http.StatusInternalServerError)
+		return
 	}
-
-	log.Printf("Processed Content for %s: %s", name, blog.Content)
 
 	tpl, err := texttemplate.New("blogpost.gohtml").Funcs(funcMap).ParseFS(templates, "templates/blogpost.gohtml")
 	if err != nil {
@@ -349,6 +325,32 @@ func (app *Application) GetBlogPostByName(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+}
+
+// findPost returns a normalized post, hydrating the cache if it is empty. The
+// cache only holds the latest posts, so older ones are looked up by name.
+func (app *Application) findPost(name string) (*models.BlogPost, error) {
+	posts := app.Cache.GetAll()
+	if len(posts) == 0 {
+		latest, err := app.PostStore.FetchLast10BlogPosts()
+		if err != nil {
+			return nil, err
+		}
+		posts = normalizeBlogPost(latest)
+		app.Cache.Load(posts)
+	}
+
+	for _, post := range posts {
+		if post.Name == name {
+			return post, nil
+		}
+	}
+
+	post, err := app.PostStore.GetByName(name)
+	if err != nil {
+		return nil, err
+	}
+	return normalizeBlogPost([]*models.BlogPost{post})[0], nil
 }
 
 func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
