@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.26.12-alpine AS build
+FROM golang:1.27.5-alpine AS build
 
 # Set the working directory inside the container
 WORKDIR /src
