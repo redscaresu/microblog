@@ -1,10 +1,14 @@
 package repository
 
 import (
+	"database/sql"
 	"microblog/pkg/models"
 
 	"github.com/google/uuid"
 )
+
+// ErrNotFound is returned by GetByName when no post matches.
+var ErrNotFound = sql.ErrNoRows
 
 type PostStore interface {
 	Create(*models.BlogPost) error

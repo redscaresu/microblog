@@ -460,6 +460,77 @@ func TestGetBlogPostByName_NoCache(t *testing.T) {
 	assert.Contains(t, content1, "Test Content")
 }
 
+func TestGetBlogPostByName_UnknownPostReturnsNotFound(t *testing.T) {
+	t.Parallel()
+
+	server := newTestServer(t, &repository.MemoryPostStore{}, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/post/doesnotexist")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}
+
+func TestGetBlogPostByName_FindsPostOlderThanCache(t *testing.T) {
+	t.Parallel()
+
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{Name: "old", Title: "Old", Content: "*older*"}}}
+	postCache := cache.New([]*models.BlogPost{{Name: "recent"}}, &sync.Mutex{})
+	server := newTestServer(t, store, postCache)
+	defer server.Close()
+
+	resp, err := http.Get(server.URL + "/post/old")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, string(body), "<em>older</em>")
+}
+
+func TestWriteEndpointsRejectForgedRequests(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.New()
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{ID: id, Name: "foo", Title: "foo"}}}
+	server := newTestServer(t, store, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	query := "?title=evil&content=evil&id=" + id.String()
+	for _, path := range []string{"/api/post/new", "/api/post/edit", "/api/post/delete/" + id.String()} {
+		for _, tc := range []struct {
+			method, fetchSite, origin string
+			want                      int
+		}{
+			{http.MethodGet, "", "", http.StatusMethodNotAllowed},
+			{http.MethodPost, "cross-site", "https://evil.example", http.StatusForbidden},
+			{http.MethodPost, "same-site", "https://other.ashouri.xyz", http.StatusForbidden},
+			{http.MethodPost, "", "https://evil.example", http.StatusForbidden},
+		} {
+			req, err := http.NewRequest(tc.method, server.URL+path+query, nil)
+			require.NoError(t, err)
+			req.SetBasicAuth("foo", "foo")
+			if tc.fetchSite != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.fetchSite)
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+
+			resp, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			resp.Body.Close()
+			assert.Equal(t, tc.want, resp.StatusCode, "%s %s %+v", tc.method, path, tc)
+		}
+	}
+
+	require.Len(t, store.BlogPosts, 1)
+	assert.Equal(t, "foo", store.BlogPosts[0].Title)
+}
+
 func newTestServer(t *testing.T, store repository.PostStore, cache *cache.Cache) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()

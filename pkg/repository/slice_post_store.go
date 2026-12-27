@@ -36,7 +36,7 @@ func (s *MemoryPostStore) GetByName(name string) (*models.BlogPost, error) {
 			return v, nil
 		}
 	}
-	return &models.BlogPost{}, nil
+	return &models.BlogPost{}, ErrNotFound
 }
 
 func (s *MemoryPostStore) FetchLast10BlogPosts() ([]*models.BlogPost, error) {

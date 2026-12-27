@@ -64,34 +64,18 @@ func (p *PostgresStore) GetAll() ([]*models.BlogPost, error) {
 }
 
 func (p *PostgresStore) Create(blogpost *models.BlogPost) error {
-
-	rows, err := p.DB.Query("insert into blog values ($1,$2,$3,$4,$5,$6,$7);", blogpost.ID, blogpost.Title, blogpost.Content, blogpost.Name, blogpost.FormattedDate, blogpost.CreatedAt, blogpost.UpdatedAt)
-	if err != nil {
-		return err
-	}
-
-	fmt.Println(rows, err)
-	return nil
+	_, err := p.DB.Exec("insert into blog values ($1,$2,$3,$4,$5,$6,$7);", blogpost.ID, blogpost.Title, blogpost.Content, blogpost.Name, blogpost.FormattedDate, blogpost.CreatedAt, blogpost.UpdatedAt)
+	return err
 }
 
 func (p *PostgresStore) Delete(id uuid.UUID) error {
-
-	rows, err := p.DB.Query("DELETE FROM blog WHERE blog_id = $1;", id)
-	if err != nil {
-		return err
-	}
-
-	fmt.Println(rows, err)
-	return nil
+	_, err := p.DB.Exec("DELETE FROM blog WHERE blog_id = $1;", id)
+	return err
 }
 
 func (p *PostgresStore) Update(blogpost *models.BlogPost) error {
-	rows, err := p.DB.Query("UPDATE blog SET blog_title = $1, blog_post = $2, updated_at = $3 WHERE blog_id = $4;", blogpost.Title, blogpost.Content, blogpost.UpdatedAt, blogpost.ID)
-	if err != nil {
-		return err
-	}
-	fmt.Println(rows, err)
-	return nil
+	_, err := p.DB.Exec("UPDATE blog SET blog_title = $1, blog_post = $2, updated_at = $3 WHERE blog_id = $4;", blogpost.Title, blogpost.Content, blogpost.UpdatedAt, blogpost.ID)
+	return err
 }
 
 func (p *PostgresStore) GetByID(id uuid.UUID) (*models.BlogPost, error) {
