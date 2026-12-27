@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/docker/go-connections/nat"
 	"github.com/google/uuid"
 	_ "github.com/lib/pq"
+	"github.com/moby/moby/api/types/network"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -190,7 +190,7 @@ func setupTestContainer(t *testing.T) (*repository.PostgresStore, func()) {
 			"POSTGRES_PASSWORD": "postgres",
 			"POSTGRES_DB":       "testdb",
 		},
-		WaitingFor: wait.ForSQL("5432/tcp", "postgres", func(host string, port nat.Port) string {
+		WaitingFor: wait.ForSQL("5432/tcp", "postgres", func(host string, port network.Port) string {
 			return fmt.Sprintf("host=%s port=%s user=postgres password=postgres dbname=testdb sslmode=disable", host, port.Port())
 		}).WithStartupTimeout(90 * time.Second),
 	}
