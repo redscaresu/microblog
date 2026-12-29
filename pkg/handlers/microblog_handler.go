@@ -77,9 +77,10 @@ var funcMap = texttemplate.FuncMap{
 // internalError is shown to visitors; the cause is logged.
 const internalError = "Internal server error"
 
-const re = `[^a-zA-Z0-9\s]+`
-
-var htmlTagPattern = regexp.MustCompile(`<[^>]+>`)
+var (
+	htmlTagPattern = regexp.MustCompile(`<[^>]+>`)
+	slugSeparators = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+)
 
 const (
 	EmailOctopusScriptURL = "EMAIL_OCTOPUS_SCRIPT_URL"
@@ -233,25 +234,13 @@ func (app *Application) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var blogPosts []*models.BlogPost
-	if len(app.Cache.BlogPosts) < 1 {
-		// cache miss, lets fetch from the database
-		unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
-		if err != nil {
-			log.Printf("Error fetching last 10 blog posts: %v", err)
-			http.Error(w, internalError, http.StatusInternalServerError)
-			return
-		}
-		// inflate the cache with normalized posts
-		normalizedBlogPosts := normalizeBlogPost(unNormalizedblogPosts)
-		app.Cache.Load(normalizedBlogPosts)
-		blogPosts = normalizedBlogPosts
-	} else {
-		//cache is already hydrated
-		blogPosts = app.Cache.GetAll()
+	blogPosts, err := app.posts()
+	if err != nil {
+		log.Printf("Error fetching blog posts: %v", err)
+		http.Error(w, internalError, http.StatusInternalServerError)
+		return
 	}
 
-	// cache hit - posts are already normalized, just use them directly from the cache
 	err = tpl.Execute(w, blogPosts)
 	if err != nil {
 		log.Printf("Error executing home.gohtml template: %v", err)
@@ -331,30 +320,39 @@ func (app *Application) GetBlogPostByName(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// findPost returns a normalized post, hydrating the cache if it is empty. The
-// cache only holds the latest posts, so older ones are looked up by name.
-func (app *Application) findPost(name string) (*models.BlogPost, error) {
-	posts := app.Cache.GetAll()
-	if len(posts) == 0 {
-		latest, err := app.PostStore.FetchLast10BlogPosts()
-		if err != nil {
-			return nil, err
-		}
-		posts = normalizeBlogPost(latest)
-		app.Cache.Load(posts)
+// posts returns every normalized post, newest first, hydrating the cache if it
+// is empty.
+func (app *Application) posts() ([]*models.BlogPost, error) {
+	if cached := app.Cache.GetAll(); len(cached) > 0 {
+		return cached, nil
 	}
 
+	stored, err := app.PostStore.FetchBlogPosts()
+	if err != nil {
+		return nil, err
+	}
+	posts := normalizeBlogPost(stored)
+	app.Cache.Load(posts)
+	return posts, nil
+}
+
+func (app *Application) findPost(name string) (*models.BlogPost, error) {
+	posts, err := app.posts()
+	if err != nil {
+		return nil, err
+	}
 	for _, post := range posts {
 		if post.Name == name {
 			return post, nil
 		}
 	}
+	return nil, repository.ErrNotFound
+}
 
-	post, err := app.PostStore.GetByName(name)
-	if err != nil {
-		return nil, err
-	}
-	return normalizeBlogPost([]*models.BlogPost{post})[0], nil
+// slugify turns a title into the name used in the post's URL.
+func slugify(title string) string {
+	slug := strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(title))
+	return strings.Trim(slugSeparators.ReplaceAllString(slug, "-"), "-")
 }
 
 func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
@@ -376,18 +374,27 @@ func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ID := uuid.New()
+	name := slugify(title)
+	if name == "" {
+		http.Error(w, "Title needs at least one letter or number", http.StatusBadRequest)
+		return
+	}
 
-	titleCopy := title
-	name := strings.ReplaceAll(titleCopy, " ", "-")
-	name = strings.ToLower(name)
-
-	rexp := regexp.MustCompile(re)
-	name = rexp.ReplaceAllString(name, "")
+	// ponytail: check then insert, add a unique index if there is ever more than one writer
+	_, err = app.PostStore.GetByName(name)
+	if err == nil {
+		http.Error(w, "A post with this title already exists. Go back and change the title.", http.StatusConflict)
+		return
+	}
+	if !errors.Is(err, repository.ErrNotFound) {
+		log.Printf("Error checking for post %q: %v", name, err)
+		http.Error(w, internalError, http.StatusInternalServerError)
+		return
+	}
 
 	now := time.Now().UTC()
 	newBlogPost := &models.BlogPost{
-		ID:            ID,
+		ID:            uuid.New(),
 		Name:          name,
 		Title:         title,
 		Content:       content,
@@ -402,9 +409,9 @@ func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
-	unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
+	unNormalizedblogPosts, err := app.PostStore.FetchBlogPosts()
 	if err != nil {
-		http.Error(w, "unable to fetch last 10 blog posts", http.StatusInternalServerError)
+		http.Error(w, "unable to fetch blog posts", http.StatusInternalServerError)
 		return
 	}
 
@@ -458,9 +465,9 @@ func (app *Application) SubmitUpdatePostHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
+	unNormalizedblogPosts, err := app.PostStore.FetchBlogPosts()
 	if err != nil {
-		http.Error(w, "unable to fetch last 10 blog posts", http.StatusInternalServerError)
+		http.Error(w, "unable to fetch blog posts", http.StatusInternalServerError)
 		return
 	}
 
@@ -518,7 +525,7 @@ func (app *Application) rebuildCache() ([]*models.BlogPost, error) {
 	app.Cache.Invalidate()
 	log.Println("Cache invalidated.")
 
-	allPosts, err := app.PostStore.FetchLast10BlogPosts()
+	allPosts, err := app.PostStore.FetchBlogPosts()
 	if err != nil {
 		log.Printf("Error fetching posts from store to rebuild cache: %v", err)
 		return nil, err

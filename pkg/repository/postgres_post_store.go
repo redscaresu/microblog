@@ -112,11 +112,11 @@ func (p *PostgresStore) GetByName(name string) (*models.BlogPost, error) {
 	return bp, nil
 }
 
-func (p *PostgresStore) FetchLast10BlogPosts() ([]*models.BlogPost, error) {
+func (p *PostgresStore) FetchBlogPosts() ([]*models.BlogPost, error) {
 
 	blogPosts := []*models.BlogPost{}
 
-	rows, err := p.DB.Query("SELECT * FROM blog ORDER BY created_at DESC, blog_id DESC LIMIT 10;")
+	rows, err := p.DB.Query("SELECT * FROM blog ORDER BY created_at DESC, blog_id DESC;")
 	if err != nil {
 		return nil, err
 	}

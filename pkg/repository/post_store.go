@@ -16,7 +16,7 @@ type PostStore interface {
 	GetAll() ([]*models.BlogPost, error)
 	GetByID(id uuid.UUID) (*models.BlogPost, error)
 	GetByName(name string) (*models.BlogPost, error)
-	FetchLast10BlogPosts() ([]*models.BlogPost, error)
+	FetchBlogPosts() ([]*models.BlogPost, error)
 	Delete(id uuid.UUID) error
 	Update(*models.BlogPost) error
 }

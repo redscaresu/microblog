@@ -44,3 +44,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run Playwright E2E test
         run: npm run test:e2e
+
+  # On main, the ci workflow builds the image after these tests pass.
+  docker-build:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        run: docker build .

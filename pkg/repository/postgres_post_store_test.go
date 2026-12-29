@@ -99,6 +99,24 @@ func TestGetAll(t *testing.T) {
 	assert.Equal(t, 2, len(got))
 }
 
+func TestFetchBlogPostsReturnsAllNewestFirst(t *testing.T) {
+	store, cleanup := setupTestContainer(t)
+	defer cleanup()
+
+	const count = 11
+	start := time.Now().UTC()
+	for i := range count {
+		post := &models.BlogPost{ID: uuid.New(), Name: fmt.Sprintf("post-%d", i), CreatedAt: start.Add(time.Duration(i) * time.Minute)}
+		require.NoError(t, store.Create(post))
+	}
+
+	got, err := store.FetchBlogPosts()
+	require.NoError(t, err)
+	require.Len(t, got, count)
+	assert.Equal(t, "post-10", got[0].Name)
+	assert.Equal(t, "post-0", got[count-1].Name)
+}
+
 func TestGetError(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
