@@ -474,22 +474,46 @@ func TestGetBlogPostByName_UnknownPostReturnsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 }
 
-func TestGetBlogPostByName_FindsPostOlderThanCache(t *testing.T) {
+func TestNewPostURLs(t *testing.T) {
 	t.Parallel()
 
-	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{Name: "old", Title: "Old", Content: "*older*"}}}
-	postCache := cache.New([]*models.BlogPost{{Name: "recent"}}, &sync.Mutex{})
-	server := newTestServer(t, store, postCache)
+	store := &repository.MemoryPostStore{}
+	server := newTestServer(t, store, cache.New(nil, &sync.Mutex{}))
 	defer server.Close()
 
-	resp, err := http.Get(server.URL + "/post/old")
-	require.NoError(t, err)
-	defer resp.Body.Close()
+	for _, tc := range []struct {
+		title, wantName string
+		wantStatus      int
+	}{
+		{"The dark infra factory: part 3", "the-dark-infra-factory-part-3", http.StatusOK},
+		{" Don't -- panic! ", "dont-panic", http.StatusOK},
+		{"Café №1", "café-1", http.StatusOK},
+		{"The Dark Infra Factory, Part 3", "", http.StatusConflict},
+		{"???", "", http.StatusBadRequest},
+	} {
+		before := len(store.BlogPosts)
+		form := url.Values{"title": {tc.title}, "content": {"content"}}
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/api/post/new", strings.NewReader(form.Encode()))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth("foo", "foo")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Contains(t, string(body), "<em>older</em>")
+		assert.Equal(t, tc.wantStatus, resp.StatusCode, tc.title)
+		if tc.wantStatus != http.StatusOK {
+			assert.Len(t, store.BlogPosts, before, tc.title)
+			continue
+		}
+		require.Len(t, store.BlogPosts, before+1, tc.title)
+		assert.Equal(t, tc.wantName, store.BlogPosts[before].Name)
+
+		page, err := http.Get(server.URL + "/post/" + url.PathEscape(tc.wantName))
+		require.NoError(t, err)
+		page.Body.Close()
+		assert.Equal(t, http.StatusOK, page.StatusCode, tc.wantName)
+	}
 }
 
 func TestWriteEndpointsRejectForgedRequests(t *testing.T) {
@@ -557,7 +581,7 @@ func TestEditPageEscapesPost(t *testing.T) {
 type failingStore struct{ repository.MemoryPostStore }
 
 func (*failingStore) Ping() error { return errors.New("secret detail") }
-func (*failingStore) FetchLast10BlogPosts() ([]*models.BlogPost, error) {
+func (*failingStore) FetchBlogPosts() ([]*models.BlogPost, error) {
 	return nil, errors.New("secret detail")
 }
 

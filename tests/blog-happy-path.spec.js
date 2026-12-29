@@ -1,7 +1,7 @@
 const { test, expect, request } = require("@playwright/test");
 
 function slugify(title) {
-  return title.replaceAll(" ", "-").toLowerCase().replace(/[^a-z0-9\s]+/g, "");
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 test("create, render, update, and delete a blog post", async ({ page, baseURL }) => {
