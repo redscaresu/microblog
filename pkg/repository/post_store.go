@@ -11,6 +11,7 @@ import (
 var ErrNotFound = sql.ErrNoRows
 
 type PostStore interface {
+	Ping() error
 	Create(*models.BlogPost) error
 	GetAll() ([]*models.BlogPost, error)
 	GetByID(id uuid.UUID) (*models.BlogPost, error)

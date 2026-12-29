@@ -33,7 +33,22 @@ test("create, render, update, and delete a blog post", async ({ page, baseURL })
   await expect(page.locator("h1")).toContainText(title);
   await expect(page.locator("#blog-post-container")).toContainText(content);
 
+  const editorProblems = [];
+  const externalCode = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) editorProblems.push(message.text());
+  });
+  page.on("pageerror", (error) => editorProblems.push(error.message));
+  page.on("request", (req) => {
+    const external = !req.url().startsWith(baseURL) && !req.url().startsWith("data:");
+    if (external && ["script", "stylesheet", "font"].includes(req.resourceType())) externalCode.push(req.url());
+  });
   await page.goto(`/admin/post/edit/${createdPost.Name}`);
+  await expect(page.locator(".CodeMirror")).toBeVisible();
+  await page.evaluate(() => document.fonts.load("14px FontAwesome"));
+  expect(await page.evaluate(() => document.fonts.check("14px FontAwesome"))).toBeTruthy();
+  expect(editorProblems).toEqual([]);
+  expect(externalCode).toEqual([]);
   await page.getByLabel("Title:").fill(updatedTitle);
   await page.evaluate((value) => {
     const textarea = document.getElementById("content");

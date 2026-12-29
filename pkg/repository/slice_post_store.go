@@ -12,6 +12,10 @@ type MemoryPostStore struct {
 	AccessCounter int
 }
 
+func (s *MemoryPostStore) Ping() error {
+	return nil
+}
+
 func (s *MemoryPostStore) GetAll() ([]*models.BlogPost, error) {
 	return s.BlogPosts, nil
 }

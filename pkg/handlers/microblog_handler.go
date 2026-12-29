@@ -74,6 +74,9 @@ var funcMap = texttemplate.FuncMap{
 	},
 }
 
+// internalError is shown to visitors; the cause is logged.
+const internalError = "Internal server error"
+
 const re = `[^a-zA-Z0-9\s]+`
 
 var htmlTagPattern = regexp.MustCompile(`<[^>]+>`)
@@ -203,21 +206,21 @@ func (app *Application) EditPostHandler(w http.ResponseWriter, r *http.Request) 
 	blog, err := app.PostStore.GetByName(name)
 	if err != nil {
 		log.Printf("Error getting post by name %s: %v", name, err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
 	tpl, err := texttemplate.ParseFS(templates, "templates/editpost.gohtml")
 	if err != nil {
 		log.Printf("Error parsing editpost.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
 	err = tpl.Execute(w, blog)
 	if err != nil {
 		log.Printf("Error executing editpost.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 }
@@ -226,7 +229,7 @@ func (app *Application) Home(w http.ResponseWriter, r *http.Request) {
 	tpl, err := texttemplate.New("home.gohtml").Funcs(funcMap).ParseFS(templates, "templates/home.gohtml")
 	if err != nil {
 		log.Printf("Error parsing home.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
@@ -236,7 +239,7 @@ func (app *Application) Home(w http.ResponseWriter, r *http.Request) {
 		unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
 		if err != nil {
 			log.Printf("Error fetching last 10 blog posts: %v", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, internalError, http.StatusInternalServerError)
 			return
 		}
 		// inflate the cache with normalized posts
@@ -252,7 +255,7 @@ func (app *Application) Home(w http.ResponseWriter, r *http.Request) {
 	err = tpl.Execute(w, blogPosts)
 	if err != nil {
 		log.Printf("Error executing home.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 }
@@ -263,7 +266,8 @@ func (app *Application) Healthz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := app.PostStore.GetAll(); err != nil {
+	if err := app.PostStore.Ping(); err != nil {
+		log.Printf("Health check failed: %v", err)
 		http.Error(w, "unhealthy", http.StatusInternalServerError)
 		return
 	}
@@ -280,13 +284,13 @@ func (app *Application) GetBlogPostByID(w http.ResponseWriter, r *http.Request) 
 	blog, err := app.PostStore.GetByID(uuid.MustParse(id))
 	if err != nil {
 		log.Printf("Error getting blog post by ID %s: %v", id, err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 	resp, err := json.Marshal(blog)
 	if err != nil {
 		log.Printf("Error marshalling blog post ID %s: %v", id, err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
@@ -315,14 +319,14 @@ func (app *Application) GetBlogPostByName(w http.ResponseWriter, r *http.Request
 	tpl, err := texttemplate.New("blogpost.gohtml").Funcs(funcMap).ParseFS(templates, "templates/blogpost.gohtml")
 	if err != nil {
 		log.Printf("Error parsing blogpost.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
 	err = tpl.Execute(w, blog)
 	if err != nil {
 		log.Printf("Error executing blogpost.gohtml template: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 }
@@ -395,7 +399,7 @@ func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
 	err = app.PostStore.Create(newBlogPost)
 	if err != nil {
 		log.Printf("Error creating post: %v", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 	unNormalizedblogPosts, err := app.PostStore.FetchLast10BlogPosts()
@@ -411,7 +415,7 @@ func (app *Application) SubmitNewPost(w http.ResponseWriter, r *http.Request) {
 	err = json.NewEncoder(w).Encode(newBlogPost)
 	if err != nil {
 		log.Printf("Error encoding new blog post: %v", err)
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
@@ -450,7 +454,7 @@ func (app *Application) SubmitUpdatePostHandler(w http.ResponseWriter, r *http.R
 	err = app.PostStore.Update(newBlogPost)
 	if err != nil {
 		log.Printf("Error updating post ID %s: %v", id, err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
@@ -486,7 +490,7 @@ func (app *Application) DeletePostHandler(w http.ResponseWriter, r *http.Request
 	err = app.PostStore.Delete(idUUID)
 	if err != nil {
 		log.Printf("Error deleting post ID %s: %v", id, err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, internalError, http.StatusInternalServerError)
 		return
 	}
 
@@ -520,7 +524,7 @@ func (app *Application) rebuildCache() ([]*models.BlogPost, error) {
 		return nil, err
 	}
 
-	app.Cache.Load(allPosts)
+	app.Cache.Load(normalizeBlogPost(allPosts))
 	log.Printf("Cache rebuilt successfully with %d posts.", len(allPosts))
 	return allPosts, err
 }
