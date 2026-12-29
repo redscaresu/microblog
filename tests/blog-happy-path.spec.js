@@ -7,7 +7,7 @@ function slugify(title) {
 test("create, render, update, and delete a blog post", async ({ page, baseURL }) => {
   const title = `Playwright happy path ${Date.now()}`;
   const content = "Initial content from Playwright.";
-  const updatedTitle = `${title} updated`;
+  const updatedTitle = `${title} "updated"`;
   const updatedContent = "Updated content from Playwright.";
   const slug = slugify(title);
 
@@ -64,6 +64,9 @@ test("create, render, update, and delete a blog post", async ({ page, baseURL })
   await page.goto("/");
   await expect(page.getByRole("link", { name: updatedTitle })).toBeVisible();
   await expect(page.locator("#blog-container")).toContainText(updatedContent);
+
+  await page.goto(`/admin/post/edit/${createdPost.Name}`);
+  await expect(page.getByLabel("Title:")).toHaveValue(updatedTitle);
 
   await page.goto(`/post/${createdPost.Name}`);
   await expect(page.locator("h1")).toContainText(updatedTitle);

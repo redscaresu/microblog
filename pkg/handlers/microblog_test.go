@@ -532,6 +532,28 @@ func TestWriteEndpointsRejectForgedRequests(t *testing.T) {
 	assert.Equal(t, "foo", store.BlogPosts[0].Title)
 }
 
+func TestEditPageEscapesPost(t *testing.T) {
+	t.Parallel()
+
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{
+		Name: "foo", Title: `The "best" post`, Content: "a &lt; b </textarea> c",
+	}}}
+	server := newTestServer(t, store, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/admin/post/edit/foo", nil)
+	require.NoError(t, err)
+	req.SetBasicAuth("foo", "foo")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(body), `value="The &#34;best&#34; post"`)
+	assert.Contains(t, string(body), "a &amp;lt; b &lt;/textarea&gt; c</textarea>")
+}
+
 type failingStore struct{ repository.MemoryPostStore }
 
 func (*failingStore) Ping() error { return errors.New("secret detail") }
