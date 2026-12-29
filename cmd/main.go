@@ -7,8 +7,6 @@ import (
 	"microblog/pkg/handlers"
 	"microblog/pkg/models"
 	"microblog/pkg/repository"
-	"net"
-	"net/http"
 	"os"
 	"sync"
 )
@@ -69,17 +67,7 @@ func run() error {
 		psStore,
 		cache)
 
-	netListener, err := net.Listen("tcp", ":8080")
-	addr := netListener.Addr().String()
-	if err != nil {
-		return fmt.Errorf("unable to listen due to error: %v", err)
-	}
-	netListener.Close()
-
-	mux := http.NewServeMux()
-	handlers.RegisterRoutes(mux, app)
-
-	err = http.ListenAndServe(addr, mux)
+	err = handlers.NewServer(":8080", app).ListenAndServe()
 	if err != nil {
 		return fmt.Errorf("unable to listen and serve due to error: %v", err)
 	}

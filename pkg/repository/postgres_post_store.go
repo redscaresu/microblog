@@ -42,6 +42,10 @@ func New(psqlInfo, pathToSQL string) (*PostgresStore, error) {
 	return &PostgresStore{DB: db}, nil
 }
 
+func (p *PostgresStore) Ping() error {
+	return p.DB.Ping()
+}
+
 func (p *PostgresStore) GetAll() ([]*models.BlogPost, error) {
 
 	blogPosts := []*models.BlogPost{}

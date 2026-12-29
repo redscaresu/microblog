@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"microblog/pkg/cache"
 	"microblog/pkg/handlers"
@@ -531,10 +532,93 @@ func TestWriteEndpointsRejectForgedRequests(t *testing.T) {
 	assert.Equal(t, "foo", store.BlogPosts[0].Title)
 }
 
+func TestEditPageEscapesPost(t *testing.T) {
+	t.Parallel()
+
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{
+		Name: "foo", Title: `The "best" post`, Content: "a &lt; b </textarea> c",
+	}}}
+	server := newTestServer(t, store, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/admin/post/edit/foo", nil)
+	require.NoError(t, err)
+	req.SetBasicAuth("foo", "foo")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(body), `value="The &#34;best&#34; post"`)
+	assert.Contains(t, string(body), "a &amp;lt; b &lt;/textarea&gt; c</textarea>")
+}
+
+type failingStore struct{ repository.MemoryPostStore }
+
+func (*failingStore) Ping() error { return errors.New("secret detail") }
+func (*failingStore) FetchLast10BlogPosts() ([]*models.BlogPost, error) {
+	return nil, errors.New("secret detail")
+}
+
+func TestDatabaseErrorsAreNotShown(t *testing.T) {
+	t.Parallel()
+
+	server := newTestServer(t, &failingStore{}, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	for _, path := range []string{"/", "/post/foo", "/healthz"} {
+		resp, err := http.Get(server.URL + path)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		resp.Body.Close()
+
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode, path)
+		assert.NotContains(t, string(body), "secret detail", path)
+	}
+}
+
+func TestRebuildCacheKeepsPostsFormatted(t *testing.T) {
+	t.Parallel()
+
+	store := &repository.MemoryPostStore{BlogPosts: []*models.BlogPost{{Name: "foo", Title: "Foo", Content: "*hi*"}}}
+	postCache := cache.New(nil, &sync.Mutex{})
+	server := newTestServer(t, store, postCache)
+	defer server.Close()
+
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/rebuildcache", nil)
+	require.NoError(t, err)
+	req.SetBasicAuth("foo", "foo")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Len(t, postCache.GetAll(), 1)
+	assert.Equal(t, "Foo", postCache.GetAll()[0].TitleNonHTML)
+	assert.Equal(t, "<p><em>hi</em></p>\n", postCache.GetAll()[0].Content)
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	t.Parallel()
+
+	server := newTestServer(t, &repository.MemoryPostStore{}, cache.New(nil, &sync.Mutex{}))
+	defer server.Close()
+
+	for path, restrictsScripts := range map[string]bool{"/": false, "/admin/post/new": true} {
+		resp, err := http.Get(server.URL + path)
+		require.NoError(t, err)
+		resp.Body.Close()
+
+		csp := resp.Header.Get("Content-Security-Policy")
+		assert.Contains(t, csp, "frame-ancestors 'none'", path)
+		assert.Equal(t, restrictsScripts, strings.Contains(csp, "script-src 'self'"), path)
+		assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"), path)
+	}
+}
+
 func newTestServer(t *testing.T, store repository.PostStore, cache *cache.Cache) *httptest.Server {
 	t.Helper()
-	mux := http.NewServeMux()
-	handlers.RegisterRoutes(mux, handlers.NewApplication("foo", "foo", store, cache))
-	server := httptest.NewServer(mux)
-	return server
+	return httptest.NewServer(handlers.NewServer("", handlers.NewApplication("foo", "foo", store, cache)).Handler)
 }
